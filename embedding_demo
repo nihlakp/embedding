@@ -1,0 +1,126 @@
+!pip install -q chromadb sentence-transformers
+
+import chromadb
+from sentence_transformers import SentenceTransformer
+
+# 1. Load embedding model
+model = SentenceTransformer("all-MiniLM-L6-v2")
+
+# 2. Create persistent ChromaDB client
+client = chromadb.PersistentClient(path="./chroma_db")
+
+# 3. Create or access collection
+collection = client.get_or_create_collection(
+    name="student_notes",
+    metadata={"hnsw:space": "cosine"}
+)
+
+# 4. Create sample documents
+documents = [
+    "Python is a popular programming language.",
+    "Java is widely used in backend development.",
+    "Machine learning allows computers to learn from data.",
+    "Deep learning uses artificial neural networks.",
+    "Artificial intelligence is transforming industries.",
+    "HTML and CSS are used to create websites.",
+    "FAISS is a library for efficient vector similarity search.",
+    "ChromaDB is an open-source vector database.",
+    "SQL is used to manage relational databases.",
+    "Natural language processing helps computers understand text."
+]
+
+# 5. Assign unique IDs
+ids = [f"doc_{i}" for i in range(len(documents))]
+
+# 6. Assign categories
+metadatas = [
+    {"category": "Programming"},
+    {"category": "Programming"},
+    {"category": "AI"},
+    {"category": "AI"},
+    {"category": "AI"},
+    {"category": "Web Development"},
+    {"category": "Vector Search"},
+    {"category": "Vector Search"},
+    {"category": "Database"},
+    {"category": "AI"}
+]
+
+# 7. Generate document embeddings
+embeddings = model.encode(documents).tolist()
+
+# 8. Store documents in ChromaDB
+collection.upsert(
+    ids=ids,
+    documents=documents,
+    embeddings=embeddings,
+    metadatas=metadatas
+)
+
+print("Documents stored successfully!")
+print("Total documents:", collection.count())
+
+# 9. Accept user query
+query = input("\nEnter your search query: ").strip()
+
+# 10. Accept category
+category_list = [
+    "AI",
+    "Programming",
+    "Database",
+    "Web Development",
+    "Vector Search"
+]
+
+category_map = {
+    category.lower(): category
+    for category in category_list
+}
+
+category_input = input(
+    "\nEnter category (AI, Programming, Database, Web Development, Vector Search): "
+).strip().lower()
+
+# 11. Validate input
+if not query:
+    print("Please enter a search query.")
+
+elif category_input not in category_map:
+    print("Invalid category!")
+    print("Available categories:", ", ".join(category_list))
+
+else:
+    category = category_map[category_input]
+
+    # 12. Generate query embedding
+    query_embedding = model.encode([query]).tolist()
+
+    # 13. Search using category filter and semantic similarity
+    results = collection.query(
+        query_embeddings=query_embedding,
+        n_results=8,
+        where={"category": category},
+        include=["documents", "metadatas", "distances"]
+    )
+
+    # 14. Display results
+    print("\nMost Relevant Documents:\n")
+
+    if not results["ids"][0]:
+        print("No relevant documents found!")
+
+    else:
+        for i in range(len(results["ids"][0])):
+
+            print("Document ID:", results["ids"][0][i])
+
+            print("Document:", results["documents"][0][i])
+
+            print("Category:", results["metadatas"][0][i]["category"])
+
+            print(
+                "Cosine Distance:",
+                round(results["distances"][0][i], 4)
+            )
+
+            print("-" * 50)
